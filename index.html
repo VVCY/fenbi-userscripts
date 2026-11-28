@@ -4,7 +4,7 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>粉笔脚本君 · 粉笔网页版增强工具</title>
-<meta name="description" content="9 个浏览器脚本，把粉笔网页版改造成顺手的备考工具：错题整理、试卷排版打印、悬浮查词、题目折叠。" />
+<meta name="description" content="10 个浏览器脚本，把粉笔网页版改造成顺手的备考工具：错题整理、试卷排版打印、悬浮查词、题目折叠。" />
 <style>
   :root {
     --bg: #f3f6fd;
@@ -688,12 +688,12 @@
     <h1>把粉笔网页版，改造成<span>顺手的备考工具</span>。</h1>
     <p class="lede">
       备考时每天都在用粉笔刷题，于是把不顺的地方一个个改掉了。
-      9 个脚本、四类使用场景，全部本地运行，不收费、不限次数。
+      10 个脚本、四类使用场景，全部本地运行，不收费、不限次数。
     </p>
 
     <div class="stats">
-      <div class="stat"><b>9</b><span>个脚本</span></div>
-      <div class="stat"><b>9,055</b><span>累计安装</span></div>
+      <div class="stat"><b>10</b><span>个脚本</span></div>
+      <div class="stat"><b>9,063</b><span>累计安装</span></div>
       <div class="stat"><b>4</b><span>类场景</span></div>
       <div class="stat"><b>30</b><span>天完成</span></div>
     </div>
@@ -701,7 +701,7 @@
 
   <section id="updates">
     <div class="sec-head">
-      <h2>最新更新内容 <em>9 个脚本，持续维护中</em></h2>
+      <h2>最新更新内容 <em>10 个脚本，持续维护中</em></h2>
     </div>
     <div class="up-wrap">
       <div class="up-hero" id="upHero">
@@ -715,7 +715,7 @@
           </span>
           <span class="up-date" id="upDate">2026 年 11 月 13 日</span>
         </div>
-        <div class="up-demo"><iframe data-src="demo/02-fold.html?embed=1" title="最新功能演示" scrolling="no"></iframe></div>
+        <div class="up-demo"><iframe data-src="demo/10-pad.html?embed=1" title="最新功能演示" scrolling="no"></iframe></div>
         <ul class="up-items" id="upItems"></ul>
       </div>
       <div class="up-list" id="upList"></div>
@@ -731,7 +731,7 @@
 
   <section id="demos">
     <div class="sec-head">
-      <h2>效果演示 <em>8 个功能，打开页面就在循环</em></h2>
+      <h2>效果演示 <em>9 个功能，打开页面就在循环</em></h2>
     </div>
     <div class="demo-grid" id="demoGrid"></div>
   </section>
@@ -800,6 +800,11 @@
   };
 
   const WORKS = [
+    {
+      id: 9303, name: "粉笔错题页草稿纸", cat: "刷题辅助", glyph: "纸",
+      desc: "错题板块每题铺一张透明草稿纸：题干和 ABCD 都能直接落笔，不用另开小窗。笔迹存本机，切题刷新都在；每题一套撤销 / 重做 / 清空 / 橡皮，资料分析自动左右分栏一屏。",
+      tags: ["整题可写", "手掌防误触", "资料分栏"],
+      installs: 8, updated: "今天", demo: "10" },
     {
       id: 8352, name: "粉笔错题本", cat: "资料整理", glyph: "错",
       desc: "一键收藏题目，按自己的错误原因分组，最多四级。支持笔记、JSON 导入导出，以及 WebDAV 同步（带冲突重试和连接诊断）。",
@@ -882,6 +887,7 @@
 
   /* ---------- 演示动画 ---------- */
   const DEMOS = [
+    { id: "10", file: "demo/10-pad.html",      name: "错题页草稿纸", tag: "题干和选项上直接写，笔迹存本机",       ms: 9000 },
     { id: "01", file: "demo/01-draft.html",    name: "自动全开草稿", tag: "进页面，每道题的草稿区就已经全部展开", ms: 9400 },
     { id: "02", file: "demo/02-fold.html",     name: "自由折叠",     tag: "题干一点就收起来，五个开关各管一摊",   ms: 11600 },
     { id: "05", file: "demo/05-comments.html", name: "评论查看器",   tag: "网页版也能看精选评论，好思路直接收藏", ms: 10400 },
@@ -970,6 +976,17 @@
   /* ---------- 更新记录 ---------- */
   /* 最新一条在最前面；每次发版往数组最前面加一条就行 */
   const UPDATES = [
+    {
+      date: "11-28", full: "2026 年 11 月 28 日", name: "粉笔错题页草稿纸", glyph: "纸",
+      cat: "刷题辅助", prev: "0.0.0", ver: "1.0.0",
+      sum: "全新脚本：给错题页每道题铺一张草稿纸",
+      note: [
+        "整题可写：题干和 ABCD 选项都在草稿纸覆盖范围内，笔直接落在题目上，不用另开草稿小窗",
+        "顶部自带 ABCD 字母盒，笔能写、手掌搭上去不落墨也不误选，两侧空白照常滚动页面",
+        "每题独立一套撤销 / 重做 / 清空 / 橡皮，笔迹存在本机，切题、刷新都能原样回来",
+        "资料分析自动左右分栏铺满一屏，分隔条可拖，另有字号滑块与一屏缩放"
+      ]
+    },
     {
       date: "11-20", full: "2026 年 11 月 20 日", name: "粉笔试卷排版打印", glyph: "印",
       cat: "排版打印", prev: "11.11.9", ver: "11.11.30",

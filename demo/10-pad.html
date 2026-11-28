@@ -1,0 +1,335 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>演示 10 · 粉笔错题页草稿纸</title>
+<style>
+  :root{
+    --blue:#3C7CFC;
+    --blue-deep:#2E6AE8;
+    --blue-soft:#EFF2FE;
+    --ink:#32343A;
+    --ink-2:#636E92;
+    --ink-3:#AFB6BC;
+    --line:#E9EDF4;
+    --grey:#F5F7FA;
+    --ok:#2BC8A0;
+    --pen:#2F63E0;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0}
+  body{
+    padding:34px 20px 54px;
+    background:#EEF2F7;
+    color:var(--ink);
+    font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+    -webkit-font-smoothing:antialiased;
+  }
+  .wrap{max-width:960px;margin:0 auto}
+
+  /* 作品集页面以 iframe 嵌入：去掉标题留白，画面铺满 */
+  body.embed{padding:0;background:transparent}
+  body.embed .head{display:none}
+  body.embed .cap{display:none}
+  body.embed .wrap{max-width:none;margin:0}
+  body.embed .scene{position:fixed;inset:0;aspect-ratio:auto;border-radius:0;border:0;box-shadow:none}
+
+  .head{margin:0 0 16px}
+  .head h1{font-size:19px;font-weight:600;margin:0 0 7px;letter-spacing:-.01em}
+  .head p{font-size:13px;line-height:1.7;color:var(--ink-2);margin:0}
+  .head b{color:var(--blue);font-weight:600}
+
+  .scene{
+    position:relative;aspect-ratio:16/10;border-radius:16px;overflow:hidden;
+    background:#fff;border:1px solid rgba(50,52,58,.08);
+    box-shadow:0 1px 2px rgba(50,52,58,.05),0 18px 40px -24px rgba(50,52,58,.5);
+  }
+  .stage{position:absolute;inset:0;container-type:size}
+  .stage-in{position:absolute;inset:0;font-size:3.15cqw}
+
+  /* 顶栏 */
+  .appbar{
+    position:absolute;top:0;left:0;right:0;height:2.3em;
+    display:flex;align-items:center;gap:.7em;padding:0 1em;
+    background:#fff;border-bottom:.06em solid var(--line);
+    font-size:.68em;color:var(--ink-2);z-index:6;
+  }
+  .appbar .back{color:var(--blue)}
+  .appbar .ttl{color:var(--ink);font-weight:500}
+  .appbar .sp{flex:1}
+  .appbar .clock{font-variant-numeric:tabular-nums;background:var(--grey);border-radius:.35em;padding:.22em .5em}
+  .appbar .nav{color:var(--ink-3)}
+
+  /* 题面 */
+  .paper{position:absolute;top:2.3em;left:0;right:0;bottom:0;padding:1.5em 2.1em}
+  .qtype{display:inline-flex;align-items:center;gap:.4em;font-size:.6em;color:var(--ink-2);
+    background:var(--grey);border-radius:.4em;padding:.3em .6em;margin-bottom:.9em}
+  .qtype i{width:.42em;height:.42em;border-radius:50%;background:var(--blue);display:block}
+  .stem{font-size:.98em;line-height:1.85;margin:0 0 1em;max-width:23em}
+  .stem .no{color:var(--ink-2);margin-right:.2em;font-variant-numeric:tabular-nums}
+  .stem b{font-weight:600;color:var(--ink)}
+
+  .opts{display:grid;grid-template-columns:1fr 1fr;gap:.55em .8em;max-width:26em}
+  .opt{display:flex;gap:.5em;align-items:flex-start;font-size:.86em;line-height:1.6;color:var(--ink)}
+  .opt i{
+    flex:none;width:1.35em;height:1.35em;border-radius:50%;border:.07em solid var(--line);
+    color:var(--ink-2);font-size:.85em;font-style:normal;display:grid;place-items:center;margin-top:.1em;
+  }
+  .opt.on i{border-color:var(--blue);color:var(--blue);background:var(--blue-soft)}
+
+  /* ABCD 字母盒 */
+  .lbox{
+    position:absolute;top:1.5em;right:2.1em;display:flex;gap:.55em;z-index:5;
+    opacity:0;transform:translateY(-.4em);
+  }
+  .lbox span{
+    width:1.55em;height:1.55em;border-radius:.3em;border:.06em solid var(--blue);
+    color:var(--blue);background:#fff;display:grid;place-items:center;
+    font-size:.66em;font-weight:600;
+  }
+
+  /* 笔迹画布 */
+  .ink{position:absolute;inset:0;width:100%;height:100%;z-index:4;pointer-events:none}
+
+  /* 工具条 */
+  .tools{
+    position:absolute;left:2.1em;bottom:1.4em;display:flex;align-items:center;gap:.45em;
+    font-size:.6em;color:var(--ink-2);opacity:0;
+  }
+  .tools span{background:var(--grey);border-radius:.45em;padding:.4em .68em;white-space:nowrap}
+  .tools span.dot{width:.55em;height:.55em;border-radius:50%;background:var(--pen);padding:0}
+  .tools .w{background:transparent;padding:.4em 0;color:var(--ink-3)}
+
+  /* 保存提示 */
+  .toast{
+    position:absolute;right:2.1em;bottom:1.5em;display:flex;align-items:center;gap:.4em;
+    font-size:.6em;color:#1F9C7D;background:rgba(43,200,160,.12);
+    border-radius:.5em;padding:.45em .75em;opacity:0;transform:translateY(.5em);
+  }
+  .toast svg{width:1em;height:1em}
+  .toast path{fill:none;stroke:#2BC8A0;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+
+  .cap{display:flex;gap:22px;font-size:12.5px;color:var(--ink-2);margin-top:14px;flex-wrap:wrap}
+  .cap span{display:inline-flex;align-items:center;gap:7px}
+  .cap em{width:8px;height:8px;border-radius:50%;background:var(--blue);display:block}
+  .cap .b em{background:var(--ok)}
+</style>
+</head>
+<body>
+<script>if(location.search.indexOf('embed')>-1)document.body.classList.add('embed');</script>
+
+<div class="wrap">
+  <div class="head">
+    <h1>演示 10 · 粉笔错题页草稿纸</h1>
+    <p>错题页每题铺一张<b>透明草稿纸</b>：题干、选项上直接落笔，圈出正确项、划出关键句，笔迹自动存本机。</p>
+  </div>
+
+  <div class="scene">
+    <div class="stage">
+      <div class="stage-in" id="scene">
+
+        <div class="appbar">
+          <span class="back">‹ 返回</span>
+          <span class="ttl">错题本 · 判断推理</span>
+          <span class="sp"></span>
+          <span class="clock">17 / 40</span>
+          <span class="nav">上一题 · 下一题</span>
+        </div>
+
+        <div class="paper" id="paper">
+          <div class="qtype"><i></i>单选题 · 逻辑判断</div>
+
+          <div class="lbox" id="lbox"><span>A</span><span>B</span><span>C</span><span>D</span></div>
+
+          <p class="stem">
+            <span class="no">17.</span>某公司规定：<b>只有通过年度考核的员工</b>，才能参加外派培训。据此可以推出：
+          </p>
+
+          <div class="opts">
+            <div class="opt" data-k="A"><i>A</i>通过考核就能参加外派培训</div>
+            <div class="opt" data-k="B"><i>B</i>没参加培训的一定没通过考核</div>
+            <div class="opt" data-k="C"><i>C</i>参加外派培训的都通过了考核</div>
+            <div class="opt" data-k="D"><i>D</i>没通过考核也可以参加培训</div>
+          </div>
+
+          <canvas class="ink" id="ink"></canvas>
+
+          <div class="tools" id="tools">
+            <span class="dot"></span><span>笔</span><span class="w">|</span>
+            <span>撤销</span><span>重做</span><span>清空</span><span>橡皮</span>
+          </div>
+
+          <div class="toast" id="toast">
+            <svg viewBox="0 0 12 12"><path d="M2.4 6.3 4.8 8.7 9.6 3.3"/></svg>
+            <span>笔迹已存本机</span>
+          </div>
+        </div>
+
+      </div>
+    </div>
+  </div>
+
+  <div class="cap">
+    <span class="a"><em></em>题干、选项都能写，不用另开草稿小窗</span>
+    <span class="b"><em></em>切题、刷新，笔迹原样回来</span>
+  </div>
+</div>
+
+<script>
+(function(){
+  var paper  = document.getElementById('paper');
+  var cv     = document.getElementById('ink');
+  var ctx    = cv.getContext('2d');
+  var lbox   = document.getElementById('lbox');
+  var tools  = document.getElementById('tools');
+  var toast  = document.getElementById('toast');
+  var optC   = document.querySelector('.opt[data-k="C"]');
+  var stemB  = document.querySelector('.stem b');
+
+  var PEN = '#2F63E0', W = 2.6;
+  var CYCLE = 9000;
+
+  // 手绘感：沿路径叠一层低频正弦抖动
+  function wobble(pts, amp, freq){
+    return pts.map(function(p, i){
+      var k = Math.sin(i * freq) * amp;
+      return { x:p.x + (p.nx || 0) * k, y:p.y + (p.ny || 0) * k };
+    });
+  }
+
+  function ellipsePts(cx, cy, rx, ry, n){
+    var out = [];
+    // 起笔略偏、收笔重叠一点，看起来像手画的圈
+    for (var i = 0; i <= n; i++){
+      var a = -2.55 + (i / n) * 6.75;
+      var px = cx + Math.cos(a) * rx, py = cy + Math.sin(a) * ry;
+      out.push({ x:px, y:py, nx:Math.cos(a), ny:Math.sin(a) });
+    }
+    return out;
+  }
+
+  function linePts(x1, y1, x2, y2, n){
+    var dx = x2 - x1, dy = y2 - y1, len = Math.hypot(dx, dy) || 1;
+    var nx = -dy / len, ny = dx / len, out = [];
+    for (var i = 0; i <= n; i++){
+      var t = i / n;
+      out.push({ x:x1 + dx * t, y:y1 + dy * t, nx:nx, ny:ny });
+    }
+    return out;
+  }
+
+  function polyPts(arr, n){
+    var out = [];
+    for (var i = 0; i < arr.length - 1; i++){
+      var seg = linePts(arr[i][0], arr[i][1], arr[i+1][0], arr[i+1][1], n);
+      out = out.concat(i ? seg.slice(1) : seg);
+    }
+    return out;
+  }
+
+  var STROKES = [];
+  var dpr = 1;
+
+  function rectOf(el){
+    var b = paper.getBoundingClientRect(), r = el.getBoundingClientRect();
+    return { x:r.left - b.left, y:r.top - b.top, w:r.width, h:r.height };
+  }
+
+  function build(){
+    var c = rectOf(optC);
+    var cx = c.x + c.w / 2 + 2, cy = c.y + c.h / 2;
+    var rx = c.w / 2 + 2, ry = c.h / 2 + 8;
+    var b = rectOf(stemB);
+    var tx = c.x + c.w - 24;        // 钩落在 C 行下方的空白处，压不到 D 选项
+    var ty = c.y + c.h + 30;
+
+    STROKES = [
+      { t0: 900,  t1: 2500, pts: wobble(ellipsePts(cx, cy, rx, ry, 96), 2.2, 0.55) },
+      { t0: 2600, t1: 3250, pts: wobble(polyPts([[tx - 14, ty], [tx, ty + 14], [tx + 36, ty - 18]], 14), 0.9, 1.1) },
+      { t0: 3500, t1: 4700, pts: wobble(linePts(b.x - 3, b.y + b.h + 6, b.x + b.w + 3, b.y + b.h + 3, 60), 1.4, 0.5) }
+    ];
+
+    var rect = paper.getBoundingClientRect();
+    dpr = window.devicePixelRatio || 1;
+    cv.width = Math.round(rect.width * dpr);
+    cv.height = Math.round(rect.height * dpr);
+    cv.style.width = rect.width + 'px';
+    cv.style.height = rect.height + 'px';
+  }
+
+  function clamp01(v){ return v < 0 ? 0 : v > 1 ? 1 : v; }
+  function ease(v){ return v < .5 ? 2*v*v : 1 - Math.pow(-2*v + 2, 2)/2; }
+  function seg(t, a, b){ return clamp01((t - a) / (b - a)); }
+
+  var nib = { x:0, y:0, on:false };
+  var lastT = 0;
+
+  function render(t){
+    lastT = t;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, cv.width, cv.height);
+    ctx.strokeStyle = PEN;
+    ctx.lineWidth = W;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+
+    var active = false;
+    STROKES.forEach(function(s){
+      var p = ease(seg(t, s.t0, s.t1));
+      if (p <= 0) return;
+      var n = Math.max(2, Math.round(s.pts.length * p));
+      ctx.beginPath();
+      ctx.moveTo(s.pts[0].x, s.pts[0].y);
+      for (var i = 1; i < n; i++) ctx.lineTo(s.pts[i].x, s.pts[i].y);
+      ctx.stroke();
+      if (p < 1){
+        var last = s.pts[Math.min(n - 1, s.pts.length - 1)];
+        nib = { x:last.x, y:last.y, on:true };
+        active = true;
+      }
+    });
+
+    // 笔尖触点（画一小段浅影，暗示笔在动）
+    if (active){
+      ctx.globalAlpha = .5;
+      ctx.beginPath();
+      ctx.arc(nib.x, nib.y, 4.5, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(47,99,224,.16)';
+      ctx.fill();
+      ctx.globalAlpha = 1;
+    }
+
+    // 字母盒 + 工具条
+    var lk = ease(seg(t, 300, 800));
+    lbox.style.opacity = lk;
+    lbox.style.transform = 'translateY(' + (1 - lk) * -.4 + 'em)';
+    tools.style.opacity = seg(t, 4800, 5300);
+
+    // 圈完 C 之后把选项点亮
+    optC.classList.toggle('on', t > 3250);
+
+    // 保存提示
+    var tp = ease(seg(t, 5100, 5500));
+    toast.style.opacity = tp;
+    toast.style.transform = 'translateY(' + (1 - tp) * .5 + 'em)';
+  }
+
+  build();
+  // 改尺寸会重置画布位图，重建后立刻补画一帧
+  window.addEventListener('resize', function(){ build(); render(lastT); });
+
+  var fixed = (location.search.match(/[?&]t=(\d+)/) || [])[1];
+  if (fixed !== undefined){
+    render(+fixed);
+  } else {
+    var t0 = performance.now();
+    (function loop(now){
+      render((now - t0) % CYCLE);
+      requestAnimationFrame(loop);
+    })(performance.now());
+  }
+})();
+</script>
+</body>
+</html>
