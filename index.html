@@ -724,7 +724,7 @@
 
   <section>
     <div class="sec-head">
-      <h2>工具集 <em>按安装量排序</em></h2>
+      <h2>工具集 <em>新品置顶，其余按安装量排序</em></h2>
     </div>
     <div class="grid" id="grid"></div>
   </section>
@@ -786,7 +786,7 @@
     <span>粉笔脚本君 · 粉笔网页版增强工具</span>
     <span class="spacer"></span>
     <a href="https://scriptcat.org/zh-CN/users/215061" target="_blank" rel="noopener" hidden>ScriptCat 主页 →</a>
-    <span hidden>安装量的数据抓取自 ScriptCat · 2026-11-01</span>
+    <span hidden>安装量的数据抓取自 ScriptCat · 2026-11-30</span>
   </footer>
 
 </div>
@@ -802,55 +802,55 @@
   const WORKS = [
     {
       id: 9303, name: "粉笔错题页草稿纸", cat: "刷题辅助", glyph: "纸",
-      desc: "错题板块每题铺一张透明草稿纸：题干和 ABCD 都能直接落笔，不用另开小窗。笔迹存本机，切题刷新都在；每题一套撤销 / 重做 / 清空 / 橡皮，资料分析自动左右分栏一屏。",
+      desc: "错题板块每题铺一张透明草稿纸：题干和 ABCD 都能直接落笔，不用另开小窗。笔迹存本机，切题刷新都在；每题一套撤销 / 重做 / 清空 / 橡皮，资料分析自动左右分栏一屏。若已装「粉笔自动全开草稿」，资料分析页自动让位给它。",
       tags: ["整题可写", "手掌防误触", "资料分栏"],
-      installs: 8, updated: "今天", demo: "10" },
+      isNew: true, installs: 51, updated: "今天", demo: "10" },
     {
       id: 8352, name: "粉笔错题本", cat: "资料整理", glyph: "错",
       desc: "一键收藏题目，按自己的错误原因分组，最多四级。支持笔记、JSON 导入导出，以及 WebDAV 同步（带冲突重试和连接诊断）。",
       tags: ["错题整理", "WebDAV", "笔记"],
-      installs: 810, updated: "2 天前", demo: "07" },
+      installs: 997, updated: "2 天前", demo: "07" },
     {
       id: 8270, name: "粉笔自动全开草稿", cat: "刷题辅助", glyph: "草",
       desc: "进页面自动展开全部草稿，每题配 ABCD 字母框和笔刷面板。针对平板手写做了指针去重，Apple Pencil 和触屏笔都能一笔画成一条线。",
       tags: ["手写草稿", "平板适配", "性能优化"],
-      installs: 2036, rating: "5.0", updated: "刚刚", demo: "01" },
+      installs: 2470, rating: "5.0", updated: "刚刚", demo: "01" },
     {
       id: 8216, name: "粉笔自由折叠", cat: "刷题辅助", glyph: "折",
       desc: "题号一点就收起题干，悬浮显示全站正确率。题目、答案、解析三组开关，还能只看错题，↑↓ 直接切题。",
       tags: ["背题模式", "快捷键", "正确率着色"],
-      installs: 1277, rating: "5.0", updated: "刚刚", demo: "02" },
+      installs: 1546, rating: "5.0", updated: "刚刚", demo: "02" },
     {
       id: 8246, name: "粉笔试卷排版打印（支持iPad 安卓平板）", cat: "排版打印", glyph: "印",
       desc: "把在线试卷排成 A4 真卷：题号悬挂缩进、屏幕直接分页、题目可跨页，打印或导出 PDF 都行。基于「火焰百合」原版二次开发。",
       tags: ["A4 排版", "PDF 导出", "错题导出"],
-      installs: 1258, updated: "今天", demo: "03" },
+      installs: 1566, updated: "今天", demo: "03" },
     {
       id: 8256, name: "悬浮查词", cat: "资料整理", glyph: "词",
       desc: "做逻辑填空时鼠标悬停在成语上就出释义、出处、例句和近反义。成语走本地词库秒开，词语按需联网查询。",
       tags: ["本地词库", "离线可用", "MIT"],
-      installs: 887, updated: "18 天前", demo: "04" },
+      installs: 1060, updated: "18 天前", demo: "04" },
     {
       id: 8303, name: "粉笔一页成卷", cat: "排版打印", glyph: "卷",
       desc: "在题目页就地套用真卷版式：宋体、首行缩进、悬挂缩进、选项 1/2/4 列可切换。只改样式，不动题目和原有交互。",
       tags: ["就地排版", "字号可调", "无侵入"],
-      installs: 1032, updated: "6 天前", demo: "08" },
+      installs: 1253, updated: "6 天前", demo: "08" },
     {
       id: 8272, name: "粉笔评论查看器", cat: "刷题辅助", glyph: "评",
       desc: "题目页注入「查看评论」，直接调接口展示精选评论，优质的直接收藏并同步到 WebDAV。",
       tags: ["精选评论", "收藏", "WebDAV"],
-      installs: 815, rating: "5.0", updated: "20 天前", demo: "05"
+      installs: 1014, rating: "5.0", updated: "20 天前", demo: "05"
     },
     {
       id: 8223, name: "试卷跳转面板", cat: "效率增强", glyph: "跳",
       desc: "右上角悬浮年份／季／类别面板，每一季直接标着做完没做完，选好就跳转，不用在几百份里翻。",
       tags: ["进度可视", "快速跳转", "行测"],
-      installs: 480, updated: "1 个月前", demo: "06" },
+      installs: 583, updated: "1 个月前", demo: "06" },
     {
       id: 8292, name: "一键排版打印（自选题目）", cat: "排版打印", glyph: "打",
       desc: "标准封面、自定义页边距、字体与分页策略，可只导出选中的题目。基于「行测小助理」原版二次开发。",
       tags: ["自选导出", "封面模板", "二次开发"],
-      installs: 460, updated: "19 天前"
+      installs: 557, updated: "19 天前"
     }
   ];
 
@@ -858,7 +858,9 @@
   const grid = document.getElementById("grid");
 
   function render() {
-    const list = WORKS.slice().sort((a, b) => b.installs - a.installs);
+    const list = WORKS.slice().sort((a, b) =>
+      (b.isNew ? 1 : 0) - (a.isNew ? 1 : 0) || b.installs - a.installs
+    );
 
     grid.innerHTML = list.map((w) => {
       const [bg, fg] = CAT_COLOR[w.cat];
@@ -976,6 +978,17 @@
   /* ---------- 更新记录 ---------- */
   /* 最新一条在最前面；每次发版往数组最前面加一条就行 */
   const UPDATES = [
+    {
+      date: "11-30", full: "2026 年 11 月 30 日", name: "粉笔错题页草稿纸", glyph: "纸",
+      cat: "刷题辅助", prev: "1.0.0", ver: "1.1.1",
+      sum: "分栏页多了「关闭草稿」，和自动全开草稿各管一摊",
+      note: [
+        "资料分析分栏页顶栏新增「关闭草稿」：一键收起两栏画布，解析视频、链接、选项立刻能点；再点一次开启，笔迹一条不丢",
+        "修掉分栏页关掉「一屏」之后左右两栏底部写不了字的问题，画布会一直铺到栏底",
+        "和「粉笔自动全开草稿」的分工定下来：资料分析页交给它，本脚本自动让位不再抢笔；其它题型两边都没有草稿，仍由本脚本兜住",
+        "兼容粉笔新版 spa 站（spa.fenbi.com）的错题页结构"
+      ]
+    },
     {
       date: "11-28", full: "2026 年 11 月 28 日", name: "粉笔错题页草稿纸", glyph: "纸",
       cat: "刷题辅助", prev: "0.0.0", ver: "1.0.0",

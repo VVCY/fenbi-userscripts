@@ -1,9 +1,10 @@
 // ==UserScript==
 // @name         粉笔错题页草稿纸
 // @namespace    https://www.fenbi.com/
-// @version      1.0.0
+// @version      1.1.1
 // @description  给粉笔网页版错题板块的每道题加一张手写草稿纸：题干和 ABCD 选项都能直接落笔，笔迹自动存在本机，切题、刷新都不丢。顶部自带 ABCD 字母盒，写字时不会误选到选项；每题一套撤销 / 重做 / 清空 / 橡皮。资料分析自动左右分栏铺满一屏：左材料、右题目，中间分隔条可拖动，另有字号滑块与一屏缩放。支持 Apple Pencil——笔能写、手掌防误触，两侧空白照常滚动。
 // @match        *://www.fenbi.com/spa/*
+// @match        *://spa.fenbi.com/*
 // @grant        none
 // @run-at       document-idle
 // ==/UserScript==
@@ -12,7 +13,12 @@
   'use strict';
 
   var GUARD = '__FBP_PRACTICE_DRAFT__';
-  var VER = '1.0.0';
+  var VER = '1.1.1';
+  // 粉笔把做题页搬到了 spa.fenbi.com（Angular 重写）。那边同时还有套题页 /ti/exam/，
+  // 8270（粉笔自动全开草稿）已自带草稿，本脚本只认错题路由，避免两套画布叠在一页。
+  var SPA_HOST = location.hostname === 'spa.fenbi.com';
+  function isErrorRoute() { return /\/error\//.test(location.pathname); }
+  function mountAllowed() { return !SPA_HOST || isErrorRoute(); }
   // 旧版用布尔锁，会把重新注入的新实例直接挡掉（升级后必须手动刷新的根因）。
   // 改为：若页面已有旧实例，先调用它的 destroy 彻底清理，再接管。
   var __old = window[GUARD];
@@ -39,7 +45,7 @@
     ti:         'div.ti-container',
     material:   'div.ti-container.fb-material-block',
     content:    'div.ti-content',
-    question:   'article.question-content',
+    question:   '.fp-ts-stem, article.question-content, .question-content',
     li:         'li.choice-radio',
     label:      'label.choice-radio-label',
     titleIndex: '.title-index',
@@ -139,8 +145,14 @@
       '.fbpp-palm-on .fbpp-ink-root,.fbpp-palm-on .fbpp-ink-root *{pointer-events:none!important}',
       '.fbpp-palm-on .fbpp-ink-root .fbpp-bar,.fbpp-palm-on .fbpp-ink-root .fbpp-bar *,' +
       '.fbpp-palm-on .fbpp-ink-root .fbpp-lbox,.fbpp-palm-on .fbpp-ink-root .fbpp-lbox *,' +
+      '.fbpp-palm-on .fbpp-ink-root .marvis-lbox,.fbpp-palm-on .fbpp-ink-root .marvis-lbox *,' +
       '.fbpp-palm-on .fbpp-ink-root .fbpp-formula,.fbpp-palm-on .fbpp-ink-root .fbpp-formula *{pointer-events:auto!important}',
+      /* 每题工具条上的「关闭草稿」：只收起本题画布，题目内容恢复可点（工具条留在标题行，随时能开回来） */
+      '.fbpp-cover.fbpp-off{display:none!important}',
+      '.fbpp-bar.fbpp-bar-off button:not([data-act=draftoff]){display:none!important}',
       '.fbpp-bar{position:absolute;top:2px;right:6px;z-index:2147481100;display:flex;align-items:center;gap:4px;padding:4px 6px;background:rgba(255,255,255,.96);border:1px solid #d0d7de;border-radius:8px;font:12px/1.2 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;box-shadow:0 1px 5px rgba(0,0,0,.14);flex-wrap:wrap;max-width:calc(100% - 12px)}',
+      /* 新错题页的工具条挂进题目自带的粘性标题行（右侧留白），不压题干首行 */
+      '.fbpp-bar.fbpp-bar-in-title{top:50%;transform:translateY(-50%);right:8px;flex-wrap:nowrap}',
       '.fbpp-bar button{border:1px solid #c8d1da;background:#fff;color:#333;border-radius:5px;padding:3px 7px;cursor:pointer;font:12px/1.2 inherit;white-space:nowrap}',
       '.fbpp-bar button:hover{background:#eef4fb}',
       '.fbpp-bar button.fbpp-on{background:#1a73e8;color:#fff;border-color:#1a73e8}',
@@ -248,9 +260,6 @@
       'body.fbpp-has-topbar{padding-top:60px}',
       /* 顶栏上的公式按钮高亮（两颗：百化分 / 公式） */
       '.fbpp-topbar [data-mf].fbpp-on{background:#1a73e8;color:#fff;border-color:#1a73e8}',
-      /* 资料分析专用按钮：非资料分析页隐藏，避免言语/判断等题型误挂 */
-      '.fbpp-topbar .fbpp-mat-only{display:none!important}',
-      'body.fbpp-is-mat .fbpp-topbar .fbpp-mat-only{display:inline-block!important}',
       /* ===== 公式/百化分弹出速查窗（移植自 8270） ===== */
       '.fbpp-mf{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:2147483310;',
         'display:none;flex-direction:column;box-sizing:border-box;width:min(97vw,1180px);height:auto;',
@@ -415,7 +424,17 @@
   function contentAnchor(sh) {
     var h = sh && sh.host;
     if (!h) return null;
-    var scope = h.querySelector ? (h.querySelector('article.question-content, .question-content') || h) : h;
+    // 收窄到「题干元素内部」：新错题页的题干是 .fp-ts-stem，作答后判分条会插在它的
+    // 兄弟位置（不在 stem 里），锚点就不会被「回答正确」这类文字顶走。
+    // 按由窄到宽逐个找，不能用逗号选择器（querySelector 返回文档序第一个，宽的会先命中）。
+    var scope = h;
+    if (h.querySelector) {
+      var order = ['.fp-ts-stem', 'article.question-content', '.question-content'];
+      for (var k = 0; k < order.length; k++) {
+        var cand = h.querySelector(order[k]);
+        if (cand) { scope = cand; break; }
+      }
+    }
     var walker = document.createTreeWalker
       ? document.createTreeWalker(scope, 4 /* SHOW_TEXT */, null, false) : null;
     var node;
@@ -425,10 +444,12 @@
       // 只认“真正的正文”：作答瞬间粉笔会插入题号「7.」「单选题」「正确答案」这类短文本，
       // 若把它们当锚点，锚点位置整体换一个（甚至换行），草稿就会被推一下。
       if (raw.length < 4) continue;
-      if (/^(答案|解析|正确|我的|考点|来源|题型|正确率|易错项|笔记|收藏|单选题|多选题|判断题|不定项)/.test(raw)) continue;
+      if (/^(答案|解析|正确|我的|考点|来源|题型|正确率|易错项|笔记|收藏|单选题|多选题|判断题|不定项|回答|作答|你的|得分|用时|已答|未答)/.test(raw)) continue;
       var p = node.parentElement;
       if (!p) continue;
       if (p.closest && p.closest('.fbpp-bar,.fbpp-lbox,.fbpp-formula,.fbpp-cover')) continue;
+      // 判分/解析块里的文字会随作答插入，位置与题干无关，一律不当锚点
+      if (p.closest && p.closest('[class*="solution"],[class*="analysis"],[class*="answer"],[class*="judge"],[class*="result"]')) continue;
       try {
         var cs = getComputedStyle(p);
         if (cs.display === 'none' || cs.visibility === 'hidden') continue;
@@ -586,6 +607,11 @@
   function attachPen(sh) {
     var canvas = sh.canvas, ctx = sh.ctx;
     var drawing = false, pts = [], last = null, done = 0, pid = null, st = null;
+    // 鼠标「单击」（按下后几乎没移动）不算落墨，改成点击穿透：
+    // 防误触开着时题目区对命中隐身，里面的解析视频 / 链接 / 按钮鼠标点不动，
+    // 所以要靠这里把这一下点击转交给页面元素。拖动作画不受影响。
+    var clickLike = false, downAt = null;
+    var CLICK_SLOP = 4;   // CSS 像素：移动超过这个距离就认定是在写，不是点
     // 落笔/移动/收笔入口全部由 window 捕获层调用（见 installPenRouter），
     // 不再依赖 setPointerCapture 一定成功——iPad Safari 上捕获到 pointer-events:none
     // 的画布后 move/up 会丢，只剩起笔那一个点，正是「写不出连贯字」的根因。
@@ -596,16 +622,24 @@
       drawing = true; pid = e.pointerId;
       try { canvas.setPointerCapture(e.pointerId); } catch (err) {}
       last = penPoint(canvas, e); pts = [last]; done = 0;
+      // 鼠标画笔画模式：先不落点，等移动超过阈值再真正起笔（否则单击会留一个墨点）
+      clickLike = (e.pointerType === 'mouse' && sh.mode !== 'erase');
+      downAt = { x: e.clientX, y: e.clientY };
       var ids = {}; ids[pid] = true;
       st = { ids: ids, seen: {}, seenKeys: [], last: { x: last.x, y: last.y }, t0: Date.now() };
       if (sh.mode === 'erase') { ctx.save(); eraseStyle(ctx); ctx.beginPath(); ctx.moveTo(last.x - ERASE_W * brushWidth / 2, last.y); ctx.lineTo(last.x + ERASE_W * brushWidth / 2, last.y); ctx.stroke(); ctx.restore(); }
-      else { penDot(ctx, last.x, last.y); penStyle(ctx); }
+      else if (!clickLike) { penDot(ctx, last.x, last.y); penStyle(ctx); }
+      else { penStyle(ctx); }
       e.preventDefault(); e.stopPropagation();
       return true;
     };
     sh.penMove = function (e) {
       if (!drawing) return;
       if (!inkOwns(st, e)) return;
+      if (clickLike) {
+        if (Math.abs(e.clientX - downAt.x) > CLICK_SLOP || Math.abs(e.clientY - downAt.y) > CLICK_SLOP) clickLike = false;
+        else return;   // 还在「点按」的抖动范围内：既不落墨也不拦事件
+      }
       var evs = penCoalesce(e);
       if (sh.mode === 'erase') {
         // 用「上一采样点 → 当前采样点」连续描边擦除，必须在更新 last 之前取起点
@@ -636,6 +670,14 @@
       if (!drawing) return false;
       if (!inkEnds(st, e)) return false;
       drawing = false; pid = null;
+      if (clickLike) {
+        // 只是点了一下：不落墨，把这一下交给页面（解析视频 / 链接 / 按钮）
+        clickLike = false;
+        var cx = e.clientX, cy = e.clientY;
+        pts = []; last = null; done = 0; st = null;
+        passClickThrough(cx, cy);
+        return true;   // 吞掉浏览器随后那条合成 click，避免同一次点击触发两回
+      }
       if (pts.length >= 1) {
         var w = canvas.width || 1, dpr = sh.dpr || 1;
         var shiftNow = inkShift(sh);
@@ -652,7 +694,7 @@
       pts = []; last = null; done = 0; st = null;
       return true;
     };
-    sh.abortPen = function () { drawing = false; pid = null; pts = []; last = null; done = 0; st = null; };
+    sh.abortPen = function () { drawing = false; pid = null; pts = []; last = null; done = 0; st = null; clickLike = false; };
   }
   // 手掌防误触路由（照 8270 fp 层）：覆盖层 pointer-events:none 对命中隐身。
   // 关键差异：起笔、移动、收笔【全部】挂在 window 捕获层——不依赖 setPointerCapture 成功。
@@ -666,8 +708,73 @@
   var OWN_UI_SEL = '';       // start() 里拼上 TOPBAR_ID
   // 落点是否落在某张画布内（画布已扩到整道题，含 ABCD 选项）。
   // 防误触的「生效区域」就用它界定：区域内手指全拦，区域外（两边空白）放行滚动。
-  function hitSheetAt(x, y) {
-    for (var i = sheets.length - 1; i >= 0; i--) {
+  // 落点上方是否压着「别人的」草稿画布。只认高层覆盖物（自身或近亲 z-index>=1000、
+  // 面积够大），题内的图表 canvas 不受影响。命中就说明这一笔该归对方，我们别抢。
+  function foreignInkOnTop(x, y) {
+    var all = document.querySelectorAll('canvas');
+    for (var i = 0; i < all.length; i++) {
+      var c = all[i];
+      if (!c.isConnected || (c.closest && c.closest('.fbpp-cover'))) continue;  // 自己的画布
+      var cs;
+      try { cs = getComputedStyle(c); } catch (e) { continue; }
+      if (cs.display === 'none' || cs.visibility === 'hidden') continue;
+      var z = 0;
+      for (var n = c, k = 0; n && k < 4; n = n.parentElement, k++) {   // 画布常见是 z:auto，靠容器抬层
+        var zc = parseInt(getComputedStyle(n).zIndex, 10);
+        if (isFinite(zc) && zc > z) z = zc;
+      }
+      if (z < 1000) continue;
+      var r = c.getBoundingClientRect();
+      if (r.width * r.height < 20000) continue;
+      if (x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) return true;
+    }
+    return false;
+  }
+  // 页面上是否已有「别人的草稿画布」：占屏够大 + 层级够高（比如 8270「粉笔自动全开草稿」）。
+  // 两套草稿叠在一页时，笔迹归谁、点谁的清除都会有歧义 —— 命中就整页让位。
+  function foreignDraftLayer() {
+    var all = document.querySelectorAll('canvas');
+    var vw = window.innerWidth || 0, vh = window.innerHeight || 0;
+    var minArea = Math.max(120000, vw * vh * 0.15);
+    for (var i = 0; i < all.length; i++) {
+      var c = all[i];
+      if (!c.isConnected || (c.closest && c.closest('.fbpp-cover'))) continue;   // 自己的画布不算
+      var cs;
+      try { cs = getComputedStyle(c); } catch (e) { continue; }
+      if (cs.display === 'none' || cs.visibility === 'hidden') continue;
+      var z = 0;
+      for (var n = c, k = 0; n && k < 4; n = n.parentElement, k++) {   // 画布常是 z:auto，靠容器抬层
+        var zc = parseInt(getComputedStyle(n).zIndex, 10);
+        if (isFinite(zc) && zc > z) z = zc;
+      }
+      if (z < 1000) continue;
+      var r = c.getBoundingClientRect();
+      if (r.width * r.height < minArea) continue;
+      return c;
+    }
+    return null;
+  }
+  // 让位：把本脚本已经挂上去的东西全部撤干净，之后不再挂载。
+  function yieldPage() {
+    if (yielded) return;
+    yielded = true;
+    try { if (board) exitBoard(); } catch (e) {}
+    sheets.slice().forEach(function (sh) {
+      try { if (sh.cover) sh.cover.remove(); if (sh.bar) sh.bar.remove(); } catch (e) {}
+      if (sh.host) { try { sh.host.classList.remove('fbpp-host'); } catch (e2) {} delete sh.host.__fbppSheet; }
+    });
+    sheets = [];
+    // 兜底清干净：.fbpp-cover / .fbpp-bar 是本脚本专有类名，残留的一律拆掉
+    document.querySelectorAll('.fbpp-cover,.fbpp-bar').forEach(function (el) { el.remove(); });
+    document.querySelectorAll('.fbpp-host').forEach(function (el) { el.classList.remove('fbpp-host'); delete el.__fbppSheet; });
+    document.querySelectorAll('.fbpp-lbox,.fbpp-formula').forEach(function (el) { el.remove(); });
+    document.querySelectorAll('.fbpp-split').forEach(function (el) { el.classList.remove('fbpp-split'); });
+    if (topbar) { try { topbar.remove(); } catch (e) {} topbar = null; }
+    document.body.classList.remove('fbpp-has-topbar', 'fbpp-board-on', 'fbpp-palm-on');
+    document.body.style.removeProperty('padding-top');
+    try { console.info('[粉笔错题页草稿纸] 资料分析页已有其他草稿画布（如「粉笔自动全开草稿」），本页让位；其它题型照常挂载。'); } catch (e) {}
+  }
+  function hitSheetAt(x, y) {    for (var i = sheets.length - 1; i >= 0; i--) {
       var sh = sheets[i];
       if (!sh.canvas || !sh.canvas.isConnected) continue;
       var r = sh.canvas.getBoundingClientRect();
@@ -675,6 +782,23 @@
       if (x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) return sh;
     }
     return null;
+  }
+  // 鼠标单击穿透：防误触开着时题目区被设成 pointer-events:none，命中会落到 body，
+  // 解析视频、题目里的链接/按钮就点不动。这里临时撤掉隐身层量一次真实落点，
+  // 再把 click 派发给它（Angular 的 (click) 靠冒泡也能接住）。
+  function passClickThrough(x, y) {
+    var body = document.body, wasPalm = body.classList.contains('fbpp-palm-on');
+    if (wasPalm) body.classList.remove('fbpp-palm-on');
+    var el = null;
+    try { el = document.elementFromPoint(x, y); } catch (e) {}
+    if (wasPalm) body.classList.add('fbpp-palm-on');
+    if (!el || el === body || el === document.documentElement) return false;
+    if (el.closest && el.closest('#' + TOPBAR_ID + ',.fbpp-cover,.fbpp-bar,.fbpp-lbox,.fbpp-formula,.fbpp-board')) return false;
+    try {
+      if (typeof el.click === 'function') el.click();
+      else el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, clientX: x, clientY: y }));
+    } catch (e) { return false; }
+    return true;
   }
   function installPenRouter() {
     OWN_UI_SEL = '#' + TOPBAR_ID + ',.fbpp-bar,.fbpp-lbox,.fbpp-board-nav,.fbpp-bd-split,.fbpp-formula';
@@ -741,12 +865,17 @@
       }
       if (t === 'mouse' && el && el.closest && el.closest('button,a,label,input,select,textarea,[role=button]')) return;
       if (!sh) return;
+      // 命中点上压着别人的草稿画布（高 z-index 覆盖层）时让位：两套草稿并存时，
+      // 谁抢到 pointerdown 墨迹就记在谁家，抢错了就出现「墨迹是我的、点对方的清空清不掉」。
+      if (foreignInkOnTop(e.clientX, e.clientY)) return;
       if (sh.penDown(e)) inkSh = sh;
     }, true);
   }
 
   /* ============ 4. 画布会话 ============ */
   var sheets = [];
+  var yielded = false;      // 资料分析页已有别人的草稿层 → 本页让位（其它题型照常挂）
+  var yieldHref = '';       // 让位时的 URL：换路由后自动解除，重新判定
   var brushDots = [];
   var activeSh = null;      // 当前活动题（顶栏按钮作用于它）
   var passMode = true;      // 手掌防误触（默认开）：笔/鼠标可写，手指不写只点选项/滚动
@@ -792,6 +921,7 @@
   // 维护「对命中隐身」的题目容器集合：防误触开启时这些容器及后代 pointer-events:none，
   // 原生 ABCD 的 :hover 阴影与点击都不再生效。集合变化时摘掉旧标记，避免残留。
   function setInkRoots(sh, list) {
+    if (sh.off) list = [];   // 本题草稿已收起：不再对命中隐身，页面照常可点
     (sh.inkRoots || []).forEach(function (el) {
       if (list.indexOf(el) < 0) { try { el.classList.remove('fbpp-ink-root'); } catch (e) {} }
     });
@@ -829,6 +959,27 @@
       // D 选项底边框下方再留一段空白，笔可以在选项下方继续写（原来刚好卡在内容根底边）
       var bottom = Math.round(rr.bottom - r.top) + 24;
       if (bottom > h && bottom < 8000) h = bottom;
+    }
+    // 看板（分栏）里两栏都是滚动容器，题目/材料自然高度之外的下方是空白，
+    // 那儿没有画布 → 右下角写不了字。只把「栏里最后一个」节点的画布向下补到栏底：
+    // 补中间的会盖住下一题的画布。
+    if (board && board.left && board.right) {
+      var col = board.left.contains(host) ? board.left : (board.right.contains(host) ? board.right : null);
+      if (col) {
+        var isLast = true;
+        if (sh.kind === 'q') {
+          var lastQ = null, kids = col.children;
+          for (var ci = kids.length - 1; ci >= 0; ci--) {
+            var kk = kids[ci];
+            if (kk.tagName && /^FB-LOCAL-QUESTION$/i.test(kk.tagName)) { lastQ = kk; break; }
+          }
+          isLast = !lastQ || lastQ === host || lastQ.contains(host);
+        }
+        if (isLast && col.scrollHeight <= col.clientHeight + 2) {   // 栏内不需要滚动时，栏底才是真空白
+          var colBottom = Math.round(col.getBoundingClientRect().bottom - r.top);
+          if (colBottom > h && colBottom < 8000) h = colBottom;
+        }
+      }
     }
     // cover 高度是布局尺寸，canvas 的 CSS height:100% 会跟着它；
     // 只在变化时写，避免巡逻反复触发重排。
@@ -873,6 +1024,16 @@
     try { document.body.classList.toggle('fbpp-palm-on', !!on); } catch (e) {}
     syncBar();
   }
+  // 「关闭草稿」只作用于本题：收起画布、撤掉本题的命中隐身，解析视频/链接/按钮恢复可点。
+  // 笔迹不清空，再点一次原样回来；工具条在标题行，不受画布影响，随时能点回来。
+  function setSheetOff(sh, on) {
+    if (!sh) return;
+    sh.off = !!on;
+    if (sh.cover) sh.cover.classList.toggle('fbpp-off', sh.off);
+    if (sh.bar) sh.bar.classList.toggle('fbpp-bar-off', sh.off);   // 收起时工具条只剩「开启草稿」
+    try { sizeSheet(sh); } catch (e) {}   // sizeSheet 里按 sh.off 决定要不要打 fbpp-ink-root
+    syncBar(sh);
+  }
 
   /* ============ 5. 全局常驻顶栏 ============ */
   var TOPBAR_ID = 'fbpp-topbar';
@@ -911,25 +1072,7 @@
     var modeB = mkBtn('防误触', 'mode', '手掌防误触（默认开）：笔可写、有笔时手掌不落墨；若设备把笔报成触摸则触摸也当笔写；再点一次关闭后手指也能写');
     modeB.addEventListener('click', function (e) { e.stopPropagation(); setPassMode(!passMode); });
     bar.appendChild(modeB);
-    var sepBeforeMat = mkSep(); sepBeforeMat.className = 'fbpp-mat-only'; bar.appendChild(sepBeforeMat);
-    // 百化分 / 公式入口已移除（用户不需要）；弹出速查窗代码保留备用
-    // 资料分析草稿纸：手动进入/退出全屏双栏（仅资料分析页显示）
-    var bdBtn = mkBtn('打开资料分析草稿纸', 'board', '进入资料分析左右分栏草稿纸');
-    bdBtn.className = 'fbpp-mat-only';
-    bdBtn.addEventListener('click', function (e) {
-      e.stopPropagation();
-      if (board) { exitBoard(true); return; }
-      var groups = buildGroups();
-      var hasMat = groups.some(function (g) { return !!g.mat; });
-      if (!hasMat) {
-        var old = bdBtn.textContent;
-        bdBtn.textContent = '当前页无资料分析材料';
-        setTimeout(function () { bdBtn.textContent = old; }, 1600);
-        return;
-      }
-      enterBoard();
-    });
-    bar.appendChild(bdBtn);
+    // 百化分 / 公式 / 资料分析草稿纸按钮均已移除（用户不需要；页面原生已左右分栏）
     // 右侧：当前活动题指示
     var sp = document.createElement('span'); sp.className = 'fbpp-sp'; bar.appendChild(sp);
     var cur = document.createElement('span'); cur.className = 'fbpp-cur'; cur.setAttribute('data-act', 'cur');
@@ -1012,6 +1155,11 @@
       if (u) u.disabled = s.at <= 0;
       if (r) r.disabled = s.at >= s.strokes.length;
       if (era) era.classList.toggle('fbpp-on', s.mode === 'erase');
+      var ofb = bb.querySelector('[data-act=draftoff]');
+      if (ofb) {
+        ofb.textContent = s.off ? '开启草稿' : '关闭草稿';
+        ofb.classList.toggle('fbpp-on', !!s.off);
+      }
     }
     // 顶栏全局项
     var b = topbar || document.getElementById(TOPBAR_ID);
@@ -1022,14 +1170,14 @@
     if (wval) wval.textContent = brushWidth.toFixed(1);
     var cur = b.querySelector('[data-act=cur]');
     if (cur) cur.textContent = shLabel(activeSh);
-    var bd = b.querySelector('[data-act=board]');
-    if (bd) bd.textContent = board ? '关闭资料分析草稿纸' : '打开资料分析草稿纸';
     brushDots.forEach(function (d) { d.classList.toggle('fbpp-on', d.getAttribute('data-color') === brushColor); });
   }
   // 每题独立工具条：撤销/反撤/清空/橡皮，按钮直接作用于本题 sheet，随题走
-  function makeBar(sh, host) {
+  // barHost：可选的工具条宿主（新错题页把它放进题目的粘性标题行，避免压住题干首行）
+  function makeBar(sh, host, barHost) {
     if (!sh || !host) return;
-    if (sh.bar && sh.bar.parentElement === host && host.contains(sh.bar)) { syncBar(sh); return; }
+    var target = barHost || host;
+    if (sh.bar && sh.bar.parentElement === target && target.contains(sh.bar)) { syncBar(sh); return; }
     var b = document.createElement('div');
     b.className = 'fbpp-bar';
     var u = mkBtn('撤销', 'undo', '撤销本题的一笔');
@@ -1040,8 +1188,11 @@
     c.addEventListener('click', function (e) { e.stopPropagation(); clearSheet(sh); });
     var er = mkBtn('橡皮', 'erase', '橡皮擦：擦掉本题笔迹（再点一次退出）');
     er.addEventListener('click', function (e) { e.stopPropagation(); setMode(sh, sh.mode === 'erase' ? 'draw' : 'erase'); });
-    b.appendChild(u); b.appendChild(r); b.appendChild(c); b.appendChild(er);
-    host.appendChild(b);
+    var of = mkBtn('关闭草稿', 'draftoff', '收起本题草稿，方便点解析视频、链接和按钮；再点一次恢复（笔迹不会丢）');
+    of.addEventListener('click', function (e) { e.stopPropagation(); setSheetOff(sh, !sh.off); });
+    b.appendChild(u); b.appendChild(r); b.appendChild(c); b.appendChild(er); b.appendChild(of);
+    if (target !== host) b.classList.add('fbpp-bar-in-title');
+    target.appendChild(b);
     sh.bar = b;
     if (!activeSh) activeSh = sh;
     syncBar(sh);
@@ -1271,6 +1422,13 @@
   /* ============ 6. 字母盒 ABCD（画布盖住选项时仍能点选，含判分回填） ============ */
   var LETTERS = ['A', 'B', 'C', 'D', 'E'];
   function makeLetterBox(root, host, ad) {
+    // 新错题页里 8270（粉笔自动全开草稿）已在标题行放了 .marvis-lbox 字母盒，
+    // 同一道题不要摆两套 ABCD：直接让位，并把先前误挂的撤掉。
+    if (root.querySelector('.marvis-lbox')) {
+      var stray = host.querySelector(':scope > .fbpp-lbox');
+      if (stray) { try { stray.remove(); } catch (e) {} }
+      return null;
+    }
     var old = host.querySelector(':scope > .fbpp-lbox');
     if (old) return old;
     var lis = [].slice.call(root.querySelectorAll(ad.li));
@@ -1317,6 +1475,8 @@
    */
   var BOARD_TOP = 120;
   var board = null;          // { el, groups, idx, moves[], nav, left, right }
+  var boardOff = false;      // 看板级「关闭草稿」：收起两栏所有画布（笔迹保留）
+  var boardOffBtn = null;
   var boardDismissed = false; // 用户主动退出看板后为 true：本次路由内不再自动进看板（切题后重置）
   /* ===== 一屏缩放（移植 8270 fitmat 机制，简化版）=====
      只缩放正文包裹层，画布留在 host 里不缩放 —— 落笔坐标是 CSS 像素，
@@ -1624,6 +1784,7 @@
     var mc = grp.mat.querySelector('article.material-content') || grp.mat;
     var msh = makeSheet(mc, keyOf(grp.matQ, 'mat-fb', ADP.fb), { kind: 'mat' });
     makeBar(msh, mc); sizeSheet(msh);
+    if (boardOff) setSheetOff(msh, true);   // 看板级已关草稿：新挂的画布保持关闭
     markMatPopup();
     markMatTitle();
   }
@@ -1635,6 +1796,7 @@
     var ad = sub.cq ? ADP.fb : ADP.fbSol;
     var sh = makeSheet(host, keyOf(q, 'qf', ad), { wrap: true, kind: 'q' });
     makeBar(sh, host); makeLetterBox(q, host, ad); syncFeedback(q, ad); sizeSheet(sh);
+    if (boardOff) setSheetOff(sh, true);   // 看板级已关草稿：作答重建后的画布保持关闭
   }
   function boardShow(idx) {
     if (!board) return;
@@ -1678,8 +1840,19 @@
       scheduleFit();
     }, 30);
   }
+  // 看板级「关闭草稿」：一次收起两栏所有画布（左栏材料 + 右栏子题），
+  // 解析视频 / 链接 / 选项恢复可点。笔迹保留，再点一次原样回来。
+  function setBoardOff(on) {
+    boardOff = !!on;
+    sheets.slice().forEach(function (s) { try { setSheetOff(s, boardOff); } catch (e) {} });
+    if (boardOffBtn) {
+      boardOffBtn.textContent = boardOff ? '开启草稿' : '关闭草稿';
+      boardOffBtn.classList.toggle('fbpp-on', boardOff);
+    }
+  }
   function enterBoard() {
     if (board) return;
+    if (SPA_HOST) return;   // 新错题页原生就是左右分栏，再进看板只会把布局拆坏
     var groups = buildGroups();
     var matGroups = groups.filter(function (g) { return !!g.mat; });
     // 只有存在"带材料的组"才进看板（普通练习页不触发）
@@ -1710,6 +1883,14 @@
       saveFitOpt();
     });
     nav.appendChild(fitB);
+    // 看板级「关闭草稿」：一键收起整页草稿，方便点解析视频（不用一题一题关）
+    var offB = document.createElement('button');
+    offB.className = 'fbpp-bd-draftoff';
+    offB.textContent = boardOff ? '开启草稿' : '关闭草稿';
+    offB.title = '收起本页所有草稿（左栏材料 + 右栏题目），解析视频/链接/选项恢复可点；再点一次恢复，笔迹不丢';
+    offB.addEventListener('click', function (e) { e.stopPropagation(); setBoardOff(!boardOff); });
+    nav.appendChild(offB);
+    boardOffBtn = offB;
     // 字号滑块（缓解一屏字小：行高锁固定 px，字号放大后屏幕上真正变大）
     var fsBox = document.createElement('span'); fsBox.className = 'fbpp-bd-fs';
     var fsRange = document.createElement('input');
@@ -1811,6 +1992,7 @@
     if (board.nav && board.nav.parentElement) board.nav.remove();
     board.el.remove();
     board = null;
+    boardOff = false; boardOffBtn = null;   // 退出看板：草稿开关复位
     delete window.__fbppBoard;
       document.body.classList.remove('fbpp-board-on');  // 恢复全局顶栏
       topbar.style.top = '0px';
@@ -1937,18 +2119,23 @@
   function keyOf(root, kind, ad) {
     var idx = ad.idx(root);
     var qelm = root.querySelector(ad.question);
+    // 题干元素被作答态换掉时退回整块内容：key 只靠题号会在多材料页撞车，
+    // 宁可多带一段正文，也别让同一页两道「1.」共用一张草稿。
+    if (!qelm) qelm = root.querySelector('.ti-content') || root;
     var qtxt = qelm ? (qelm.textContent || '').trim().slice(0, 80) : '';
     return kind + '-' + (idx || hashStr(location.pathname)) + '-' + hashStr(qtxt);
   }
   // 挂一道普通题（两套通用）
-  function mountQuestion(root, host, ad, kindPrefix) {
+  function mountQuestion(root, host, ad, kindPrefix, barHost) {
     var sh = makeSheet(host, keyOf(root, kindPrefix, ad), { wrap: true, kind: 'q' });
-    makeBar(sh, host);
+    makeBar(sh, host, barHost);
     makeLetterBox(root, host, ad);
     syncFeedback(root, ad);
     sizeSheet(sh);
   }
   function scan() {
+    if (yielded) return;
+    if (!mountAllowed()) return;   // spa 上只做错题页，套题页交给 8270
     // A 套：ti-container
     var tis = [].slice.call(document.querySelectorAll(SEL.ti));
     tis.forEach(function (ti) {
@@ -1965,7 +2152,9 @@
         sizeSheet(msh);
         return;
       }
-      mountQuestion(ti, content, ADP.ti, 'q');
+      // 新错题页有独立的粘性标题行：工具条挂那儿，别压住题干首行
+      var tbar = SPA_HOST ? ti.querySelector(':scope > div.title') : null;
+      mountQuestion(ti, content, ADP.ti, 'q', tbar);
     });
     // B 套：fb-local-question（未作答态）—— 看板模式下由看板接管，避免重复挂载冲突
     if (!board) {
@@ -1999,6 +2188,7 @@
   var mo = null;
   // 是否练习页：URL 含 /practice/ 或页面已有题目节点。列表页不匹配时脚本虽注入但不显顶栏。
   function isPracticePage() {
+    if (SPA_HOST) return isErrorRoute();   // spa：只有错题路由才显顶栏
     if (/\/practice\//.test(location.pathname)) return true;
     return !!(document.querySelector(SEL.fbQ) || document.querySelector(SEL.ti));
   }
@@ -2062,6 +2252,9 @@
       return appear.length === 1 ? appear[0] : '';
     }
     function detectMatPage() {
+      // 新错题页里粉笔自己就把材料放左栏、题目放右栏（.left-part / .right-part），
+      // 本脚本的看板会把这些节点搬走反而拆坏原生布局，一律不进看板。
+      if (SPA_HOST) return false;
       // 题型标签优先：判断推理的"1拖5"同样带 fb-ng-question-material 节点，
       // 只靠"有没有材料"会把整页判断推理误判成资料分析。明确是别的题型直接判否。
       var mod = pageModule();
@@ -2075,14 +2268,17 @@
       return false;
     }
     function bootOnce() {
+      if (yieldHref && yieldHref !== location.href) { yielded = false; yieldHref = ''; }  // 换路由重新判定
+      if (yielded) return true;
       var qs = document.querySelectorAll(SEL.fbQ);
       var hasTi = document.querySelectorAll(SEL.ti).length;
       if (!qs.length && !hasTi) return false; // 还没渲染，下轮再来
+      // 分工：资料分析页若已有别的草稿层（自动全开草稿），它自家草稿更完整 → 本脚本让位；
+      // 其它题型两边都没有草稿，必须由本脚本兜住，所以只对资料分析让位，不整页让位。
+      var isMatPage = detectMatPage();
+      if (isMatPage && foreignDraftLayer()) { yieldHref = location.href; yieldPage(); return true; }
       // 从列表页软导航进练习页：此时顶栏可能还没建/还隐藏，补建并显示
       syncTopbarPresence();
-      var isMatPage = detectMatPage();
-      // 控制资料分析专用按钮的显隐（百化分 / 公式 / 打开资料分析草稿纸）
-      document.body.classList.toggle('fbpp-is-mat', isMatPage);
       // 题目渲染后原生页头也稳定了，重新量顶栏让位
       placeTopbar();
       if (isMatPage) {
@@ -2164,6 +2360,14 @@
     }
     ownInterval(function () {
       try {
+        // 让位状态：换路由自动解除（其它题型要重新挂）；本页内则一直让着
+        if (yielded) {
+          if (yieldHref && yieldHref !== location.href) { yielded = false; yieldHref = ''; }
+          else return;
+        }
+        // 资料分析页对方草稿层后来才出现（懒加载/后装脚本）→ 当场撤掉我们的画布让位。
+        // 先查便宜的画布探测，再做题型判定（后者要扫正文）。
+        if (foreignDraftLayer() && detectMatPage()) { yieldHref = location.href; yieldPage(); return; }
         syncTopbarPresence(); // 巡逻兜底：任何时刻 URL/页面形态变了都同步顶栏
         // 防误触的 body 标记也要守着：SPA 换页/组件重建后若被清掉，hover 阴影会回来
         document.body.classList.toggle('fbpp-palm-on', !!passMode);
@@ -2172,6 +2376,7 @@
         else {
           // 普通模式兜底：bootTimer 超时那刻没题目、且 MutationObserver 漏触发时补挂。
           // scan 全程幂等（makeSheet/makeBar/makeLetterBox 都查已挂载），代价可控。
+          if (yielded) return;
           var qs = document.querySelectorAll(SEL.fbQ), tis = document.querySelectorAll(SEL.ti);
           if (qs.length || tis.length) {
             // 材料晚渲染兜底：bootOnce 那刻材料组还没成型，现在成型了就自动进看板。
@@ -2203,8 +2408,17 @@
         url: location.href, version: VER, guardVersion: window[GUARD] ? window[GUARD].version : null,
         practicePage: isPracticePage(), topbar: !!(topbar && topbar.isConnected), board: !!board,
         palmReject: passMode, penSeen: penSeen, inStroke: !!inkSh, ownUISel: OWN_UI_SEL,
+        yielded: yielded, foreignDraft: !!foreignDraftLayer(),
         questionNodes: document.querySelectorAll(SEL.fbQ).length + document.querySelectorAll(SEL.ti).length,
         sheets: sheets.length,
+        // 页面上别人的画布（非本脚本 .fbpp-cover 内）：排查「两套草稿叠在一页」用
+        foreignCanvases: [].slice.call(document.querySelectorAll('canvas')).filter(function (c) {
+          return !(c.closest && c.closest('.fbpp-cover'));
+        }).map(function (c) {
+          var b = c.getBoundingClientRect();
+          return { w: Math.round(b.width), h: Math.round(b.height), x: Math.round(b.x), y: Math.round(b.y),
+                   parent: (c.parentElement && (c.parentElement.className || c.parentElement.tagName)) || '' };
+        }).slice(0, 8),
         activeKey: activeSh ? activeSh.key : null, activeAt: activeSh ? activeSh.at : null, activeMode: activeSh ? activeSh.mode : null,
         byKey: sheets.map(function (s) { return { key: s.key, kind: s.kind, strokes: s.strokes.length, at: s.at, w: s.canvas.width, h: s.canvas.height, dpr: s.dpr, ver: s.ver, hostH: s.host ? Math.round(s.host.getBoundingClientRect().height) : 0, mode: s.mode, ax: s.ax, ay: s.ay, bax: s.bax, bay: s.bay }; })
       };
